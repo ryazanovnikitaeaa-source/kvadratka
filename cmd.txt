@@ -1,0 +1,11 @@
+windows
+kv - g++ -std=c++17 main.cpp -o quadratic
+tests - g++ -std=c++17 -o run_tests.exe tests.cpp
+./run_tests.exe
+chcp 65001
+./run_tests.exe
+linux
+kv - g++ -std=c++17 -o quadratic main.cpp
+./quadratic
+tests - g++ -std=c++17 -o run_tests tests.cpp
+./run_tests
