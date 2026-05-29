@@ -1,38 +1,33 @@
-# Makefile — файл для автоматической сборки проекта
+# Makefile — сборка проекта
 # Использование:
 #   make          — собрать основную программу (./quadratic)
 #   make tests    — собрать и запустить тесты
 #   make clean    — удалить скомпилированные файлы
 
-CXX = g++
-# -std=c++17  — используем стандарт C++17
-# -Wall       — включаем все предупреждения (помогает найти ошибки)
-# -Wextra     — дополнительные предупреждения
-# -g          — добавляем отладочную информацию (удобно при отладке через gdb)
+CXX      = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -g
 
-TARGET = quadratic
+# Заголовочные файлы — если изменится любой, пересобираем
+HEADERS = BigFloat.hpp BigFloat_arith.hpp BigFloat_div.hpp Parser.hpp Solver.hpp
+
+TARGET      = quadratic
 TEST_TARGET = run_tests
 
 all: $(TARGET)
 
-# Сборка основной программы
-$(TARGET): main.cpp BigFloat.hpp Parser.hpp Solver.hpp
+$(TARGET): main.cpp $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $(TARGET) main.cpp
-	@echo "Сборка завершена: ./$(TARGET)"
+	@echo "Готово: ./$(TARGET)"
 
-# Сборка тестов
-$(TEST_TARGET): tests.cpp BigFloat.hpp Parser.hpp Solver.hpp
+$(TEST_TARGET): tests.cpp $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $(TEST_TARGET) tests.cpp
 
-# Запуск тестов
 tests: $(TEST_TARGET)
 	@echo "Запускаем тесты..."
 	./$(TEST_TARGET)
 
-# Очистка
 clean:
 	rm -f $(TARGET) $(TEST_TARGET)
-	@echo "Очистка завершена"
+	@echo "Очищено"
 
 .PHONY: all tests clean
