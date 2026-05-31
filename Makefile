@@ -8,19 +8,20 @@ CXX      = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -g
 
 # Заголовочные файлы — если изменится любой, пересобираем
-HEADERS = BigFloat.hpp BigFloat_arith.hpp BigFloat_div.hpp Parser.hpp Solver.hpp
+HEADERS = src/BigFloat.hpp src/BigFloat_arith.hpp src/BigFloat_div.hpp \
+          src/Parser.hpp src/Solver.hpp
 
 TARGET      = quadratic
 TEST_TARGET = run_tests
 
 all: $(TARGET)
 
-$(TARGET): main.cpp $(HEADERS)
-	$(CXX) $(CXXFLAGS) -o $(TARGET) main.cpp
+$(TARGET): src/main.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -I src -o $(TARGET) src/main.cpp
 	@echo "Готово: ./$(TARGET)"
 
-$(TEST_TARGET): tests.cpp $(HEADERS)
-	$(CXX) $(CXXFLAGS) -o $(TEST_TARGET) tests.cpp
+$(TEST_TARGET): tests/tests.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -I src -o $(TEST_TARGET) tests/tests.cpp
 
 tests: $(TEST_TARGET)
 	@echo "Запускаем тесты..."

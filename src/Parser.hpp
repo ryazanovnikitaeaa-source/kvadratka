@@ -1,8 +1,6 @@
 #pragma once
 // Parser.hpp — разбор и проверка входных коэффициентов
-// Реализуем простую систему валидации на основе паттерна "Интерпретатор":
-// каждое правило — это отдельная функция-проверка, которая интерпретирует
-// строку и возвращает true/false + сообщение об ошибке.
+// Паттерн "Интерпретатор": каждое правило — отдельная функция-проверка.
 
 #include <string>
 #include <vector>
@@ -12,14 +10,11 @@
 // Структура ParseResult — результат разбора одного коэффициента
 // -----------------------------------------------
 struct ParseResult {
-    bool isValid;        // true если строка корректна
-    std::string errorMessage; // текст ошибки если isValid == false
-    BigFloat value;      // разобранное значение (если isValid == true)
+    bool isValid;
+    std::string errorMessage;
+    BigFloat value;
 
-    // Конструктор успешного результата
     ParseResult(BigFloat val) : isValid(true), errorMessage(""), value(val) {}
-
-    // Конструктор ошибки
     ParseResult(const std::string& error) : isValid(false), errorMessage(error), value(BigFloat(0)) {}
 };
 
@@ -30,46 +25,69 @@ struct ParseResult {
 class Parser {
 public:
 
-    // Главная функция: разбираем строку и возвращаем результат
+    // Разбор одного коэффициента из строки
     ParseResult parse(const std::string& input) {
-        // Шаг 1: проверяем, что строка не пустая
         ParseResult emptyCheck = checkNotEmpty(input);
         if (!emptyCheck.isValid) return emptyCheck;
 
-        // Шаг 2: убираем пробелы по краям (trim)
         std::string trimmed = trim(input);
 
-        // Шаг 3: ещё раз проверяем на пустоту после trim
         if (trimmed.empty()) {
             return ParseResult("Ошибка: строка содержит только пробелы");
         }
 
-        // Шаг 4: проверяем допустимые символы
         ParseResult charsCheck = checkAllowedChars(trimmed);
         if (!charsCheck.isValid) return charsCheck;
 
-        // Шаг 5: проверяем знак числа (не более одного в начале)
         ParseResult signCheck = checkSign(trimmed);
         if (!signCheck.isValid) return signCheck;
 
-        // Шаг 6: проверяем точку (не более одной)
         ParseResult dotCheck = checkDot(trimmed);
         if (!dotCheck.isValid) return dotCheck;
 
-        // Шаг 7: проверяем, что есть хотя бы одна цифра
         ParseResult digitCheck = checkHasDigits(trimmed);
         if (!digitCheck.isValid) return digitCheck;
 
-        // Шаг 8: проверяем, что цифры есть до и после точки (если точка есть)
         ParseResult dotSidesCheck = checkDigitsAroundDot(trimmed);
         if (!dotSidesCheck.isValid) return dotSidesCheck;
 
-        // Все проверки пройдены — разбираем число
         BigFloat value(trimmed);
         return ParseResult(value);
     }
 
+    // Разбор строки вида "a b c" — три коэффициента через пробел.
+    // Возвращает три ParseResult. Если токенов не три — возвращает ошибку в первом элементе.
+    std::vector<ParseResult> parseThree(const std::string& input) {
+        std::vector<std::string> tokens = splitBySpaces(input);
+
+        if (tokens.size() != 3) {
+            std::string msg = "Ошибка: нужно ввести ровно три числа через пробел, а получено " +
+                              std::to_string(tokens.size());
+            return { ParseResult(msg), ParseResult(BigFloat(0)), ParseResult(BigFloat(0)) };
+        }
+
+        return { parse(tokens[0]), parse(tokens[1]), parse(tokens[2]) };
+    }
+
 private:
+
+    // Разбивает строку по пробелам, игнорируя повторные пробелы
+    std::vector<std::string> splitBySpaces(const std::string& str) {
+        std::vector<std::string> tokens;
+        std::string current;
+        for (char ch : str) {
+            if (ch == ' ' || ch == '\t') {
+                if (!current.empty()) {
+                    tokens.push_back(current);
+                    current.clear();
+                }
+            } else {
+                current += ch;
+            }
+        }
+        if (!current.empty()) tokens.push_back(current);
+        return tokens;
+    }
 
     // -----------------------------------------------
     // Правило 1: строка не должна быть пустой
@@ -78,7 +96,7 @@ private:
         if (str.empty()) {
             return ParseResult("Ошибка: пустая строка — введите число");
         }
-        return ParseResult(BigFloat(0)); // заглушка, isValid = true
+        return ParseResult(BigFloat(0));
     }
 
     // -----------------------------------------------
@@ -87,10 +105,9 @@ private:
     ParseResult checkAllowedChars(const std::string& str) {
         for (int i = 0; i < (int)str.size(); i++) {
             char ch = str[i];
-            // Проверяем каждый символ: допустимы цифры 0-9, точка, плюс и минус
             bool isDigit = (ch >= '0' && ch <= '9');
-            bool isDot = (ch == '.');
-            bool isSign = (ch == '+' || ch == '-');
+            bool isDot   = (ch == '.');
+            bool isSign  = (ch == '+' || ch == '-');
 
             if (!isDigit && !isDot && !isSign) {
                 std::string msg = "Ошибка: недопустимый символ '";
@@ -99,7 +116,6 @@ private:
                 return ParseResult(msg);
             }
 
-            // Знак +/- допустим только на первой позиции
             if (isSign && i != 0) {
                 std::string msg = "Ошибка: знак '";
                 msg += ch;
@@ -107,18 +123,17 @@ private:
                 return ParseResult(msg);
             }
         }
-        return ParseResult(BigFloat(0)); // всё хорошо
+        return ParseResult(BigFloat(0));
     }
 
     // -----------------------------------------------
-    // Правило 3: знак числа должен быть не более одного и только в начале
+    // Правило 3: не более одного знака и только в начале
     // -----------------------------------------------
     ParseResult checkSign(const std::string& str) {
         int signCount = 0;
         for (char ch : str) {
             if (ch == '+' || ch == '-') signCount++;
         }
-        // Знак может быть максимум один (и только в начале — это проверено выше)
         if (signCount > 1) {
             return ParseResult("Ошибка: число содержит более одного знака +/-");
         }
@@ -126,11 +141,10 @@ private:
     }
 
     // -----------------------------------------------
-    // Правило 4: в числе не должно быть более одной точки
+    // Правило 4: не более одной точки
     // -----------------------------------------------
     ParseResult checkDot(const std::string& str) {
         int dotCount = 0;
-        // Здесь проверяем, есть ли точка в строке, и если есть — одна ли она
         for (char ch : str) {
             if (ch == '.') dotCount++;
         }
@@ -141,15 +155,12 @@ private:
     }
 
     // -----------------------------------------------
-    // Правило 5: в строке должна быть хотя бы одна цифра
+    // Правило 5: хотя бы одна цифра
     // -----------------------------------------------
     ParseResult checkHasDigits(const std::string& str) {
         bool hasDigit = false;
         for (char ch : str) {
-            if (ch >= '0' && ch <= '9') {
-                hasDigit = true;
-                break;
-            }
+            if (ch >= '0' && ch <= '9') { hasDigit = true; break; }
         }
         if (!hasDigit) {
             return ParseResult("Ошибка: строка не содержит ни одной цифры");
@@ -158,68 +169,42 @@ private:
     }
 
     // -----------------------------------------------
-    // Правило 6: если точка есть, то до неё и после неё должны быть цифры
-    // Например, ".5" или "5." — некорректны (нет цифр с одной стороны)
+    // Правило 6: цифры с обеих сторон от точки
     // -----------------------------------------------
     ParseResult checkDigitsAroundDot(const std::string& str) {
-        // Ищем позицию точки
         int dotPos = -1;
         for (int i = 0; i < (int)str.size(); i++) {
-            if (str[i] == '.') {
-                dotPos = i;
-                break;
-            }
+            if (str[i] == '.') { dotPos = i; break; }
         }
+        if (dotPos == -1) return ParseResult(BigFloat(0));
 
-        if (dotPos == -1) {
-            return ParseResult(BigFloat(0)); // точки нет — проверка не нужна
-        }
-
-        // Проверяем, есть ли хотя бы одна цифра до точки (не считая знак)
         bool hasDigitBefore = false;
         int startPos = (str[0] == '+' || str[0] == '-') ? 1 : 0;
         for (int i = startPos; i < dotPos; i++) {
-            if (str[i] >= '0' && str[i] <= '9') {
-                hasDigitBefore = true;
-                break;
-            }
+            if (str[i] >= '0' && str[i] <= '9') { hasDigitBefore = true; break; }
         }
 
-        // Проверяем, есть ли хотя бы одна цифра после точки
         bool hasDigitAfter = false;
         for (int i = dotPos + 1; i < (int)str.size(); i++) {
-            if (str[i] >= '0' && str[i] <= '9') {
-                hasDigitAfter = true;
-                break;
-            }
+            if (str[i] >= '0' && str[i] <= '9') { hasDigitAfter = true; break; }
         }
 
-        if (!hasDigitBefore) {
+        if (!hasDigitBefore)
             return ParseResult("Ошибка: перед десятичной точкой нет цифры (например, '.5' — некорректно, надо '0.5')");
-        }
-        if (!hasDigitAfter) {
+        if (!hasDigitAfter)
             return ParseResult("Ошибка: после десятичной точки нет цифры (например, '5.' — некорректно, надо '5.0')");
-        }
 
         return ParseResult(BigFloat(0));
     }
 
     // -----------------------------------------------
-    // Вспомогательная функция: убираем пробелы в начале и конце строки
+    // Убираем пробелы в начале и конце строки
     // -----------------------------------------------
     std::string trim(const std::string& str) {
         int start = 0;
         int end = (int)str.size() - 1;
-
-        // Двигаемся с начала пока есть пробелы
-        while (start <= end && str[start] == ' ') {
-            start++;
-        }
-        // Двигаемся с конца пока есть пробелы
-        while (end >= start && str[end] == ' ') {
-            end--;
-        }
-
+        while (start <= end && str[start] == ' ') start++;
+        while (end >= start && str[end] == ' ')   end--;
         if (start > end) return "";
         return str.substr(start, end - start + 1);
     }

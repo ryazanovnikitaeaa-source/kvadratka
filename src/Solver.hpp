@@ -1,10 +1,10 @@
 #pragma once
 // Solver.hpp — решение квадратного уравнения ax^2 + bx + c = 0
-// Формула дискриминанта: D = b*b - 4*a*c
-// Если D > 0: два вещественных корня: x1 = (-b + sqrt(D)) / (2a), x2 = (-b - sqrt(D)) / (2a)
-// Если D = 0: один корень: x = -b / (2a)
-// Если D < 0: вещественных корней нет (комплексные — не реализуем)
-// Если a = 0: уравнение линейное: bx + c = 0, x = -c / b (или вырожденное)
+// D = b*b - 4*a*c
+// D > 0: два вещественных корня
+// D = 0: один корень
+// D < 0: два комплексных корня: x = (-b ± i*sqrt(|D|)) / (2a)
+// a = 0: линейное или вырожденное
 
 #include <string>
 #include <vector>
@@ -14,22 +14,21 @@
 // Структура SolverResult — результат решения уравнения
 // -----------------------------------------------
 struct SolverResult {
-    // Тип результата — одно из четырёх состояний
     enum Type {
-        TWO_ROOTS,       // два вещественных корня
-        ONE_ROOT,        // один корень (дискриминант = 0)
-        NO_REAL_ROOTS,   // нет вещественных корней (D < 0)
-        LINEAR,          // уравнение линейное (a = 0)
-        DEGENERATE       // вырожденное (a = 0, b = 0)
+        TWO_ROOTS,        // два вещественных корня
+        ONE_ROOT,         // один корень (D = 0)
+        COMPLEX_ROOTS,    // два комплексных корня (D < 0)
+        LINEAR,           // линейное уравнение (a = 0)
+        DEGENERATE        // вырожденное (a = 0, b = 0)
     };
 
     Type type;
-    BigFloat x1;   // первый корень (или единственный)
-    BigFloat x2;   // второй корень
-    BigFloat discriminant; // значение дискриминанта
+    BigFloat x1;            // первый вещественный корень (или вещественная часть)
+    BigFloat x2;            // второй вещественный корень (или вещественная часть, равна x1)
+    BigFloat imaginaryPart; // мнимая часть (для комплексных корней: ±imaginaryPart*i)
+    BigFloat discriminant;
 
-    // Конструктор по умолчанию
-    SolverResult() : type(DEGENERATE), x1(0), x2(0), discriminant(0) {}
+    SolverResult() : type(DEGENERATE), x1(0), x2(0), imaginaryPart(0), discriminant(0) {}
 };
 
 // -----------------------------------------------
@@ -38,48 +37,55 @@ struct SolverResult {
 class Solver {
 public:
 
-    // Главная функция: принимает коэффициенты, возвращает результат
     SolverResult solve(const BigFloat& a, const BigFloat& b, const BigFloat& c) {
         SolverResult result;
 
-        // ---- Случай 1: a = 0 — уравнение линейное или вырожденное ----
+        // ---- Случай 1: a = 0 ----
         if (a.isZero()) {
             if (b.isZero()) {
-                // Если a = 0 и b = 0: уравнение вырождается в 0*x + c = 0
-                // Это либо 0 = 0 (бесконечно много решений, если c = 0)
-                // либо c = 0 (нет решений)
                 result.type = SolverResult::DEGENERATE;
                 return result;
             }
-
-            // a = 0, b != 0: линейное уравнение bx + c = 0 → x = -c / b
+            // Линейное: bx + c = 0 → x = -c / b
             result.type = SolverResult::LINEAR;
-            BigFloat negC = -c; // минус c
+            BigFloat negC = -c;
             result.x1 = BigFloat::divide(negC, b, BigFloat::SQRT_PRECISION);
             return result;
         }
 
-        // ---- Случай 2: a != 0 — квадратное уравнение ----
-        // Вычисляем дискриминант: D = b*b - 4*a*c
-        BigFloat bSquared = b * b;            // b^2
+        // ---- Случай 2: квадратное уравнение ----
+        BigFloat bSquared = b * b;
         BigFloat four(4);
-        BigFloat fourAC = four * a * c;       // 4*a*c
-        BigFloat discriminant = bSquared - fourAC; // D = b^2 - 4ac
+        BigFloat fourAC  = four * a * c;
+        BigFloat discriminant = bSquared - fourAC;
 
         result.discriminant = discriminant;
 
-        // Вычисляем 2*a (нужно для знаменателя формулы)
         BigFloat two(2);
         BigFloat twoA = two * a;
 
         if (discriminant.negative && !discriminant.isZero()) {
-            // D < 0 — вещественных корней нет
-            result.type = SolverResult::NO_REAL_ROOTS;
+            // D < 0 — комплексные корни:
+            // Вещественная часть: -b / (2a)
+            // Мнимая часть:       sqrt(|D|) / (2a)
+            result.type = SolverResult::COMPLEX_ROOTS;
+
+            BigFloat negB = -b;
+            result.x1 = BigFloat::divide(negB, twoA, BigFloat::SQRT_PRECISION);
+            result.x2 = result.x1; // одинаковая вещественная часть
+
+            BigFloat absD = discriminant;
+            absD.negative = false;
+            BigFloat sqrtAbsD = BigFloat::sqrt(absD);
+            result.imaginaryPart = BigFloat::divide(sqrtAbsD, twoA, BigFloat::SQRT_PRECISION);
+            // Мнимая часть всегда положительная (знак ± указывается при выводе)
+            if (result.imaginaryPart.negative) result.imaginaryPart.negative = false;
+
             return result;
         }
 
         if (discriminant.isZero()) {
-            // D = 0 — один корень: x = -b / (2a)
+            // D = 0 — один корень
             result.type = SolverResult::ONE_ROOT;
             BigFloat negB = -b;
             result.x1 = BigFloat::divide(negB, twoA, BigFloat::SQRT_PRECISION);
@@ -88,30 +94,26 @@ public:
 
         // D > 0 — два вещественных корня
         result.type = SolverResult::TWO_ROOTS;
-
-        // Вычисляем sqrt(D)
         BigFloat sqrtD = BigFloat::sqrt(discriminant);
+        BigFloat negB  = -b;
 
-        // x1 = (-b + sqrt(D)) / (2a)
-        BigFloat negB = -b;
         BigFloat numerator1 = negB + sqrtD;
         result.x1 = BigFloat::divide(numerator1, twoA, BigFloat::SQRT_PRECISION);
 
-        // x2 = (-b - sqrt(D)) / (2a)
         BigFloat numerator2 = negB - sqrtD;
         result.x2 = BigFloat::divide(numerator2, twoA, BigFloat::SQRT_PRECISION);
 
         return result;
     }
 
-    // Функция для красивого вывода результата
-    void printResult(const BigFloat& a, const BigFloat& b, const BigFloat& c, const SolverResult& result) {
+    // Вывод результата
+    void printResult(const BigFloat& a, const BigFloat& b, const BigFloat& c,
+                     const SolverResult& result) {
         std::cout << "\n========================================\n";
         std::cout << "Уравнение: (" << a << ")x^2 + (" << b << ")x + (" << c << ") = 0\n";
         std::cout << "========================================\n";
 
         if (result.type == SolverResult::DEGENERATE) {
-            // Вырожденный случай
             if (a.isZero() && b.isZero() && c.isZero()) {
                 std::cout << "Вырожденное уравнение: 0 = 0\n";
                 std::cout << "Решение: любое число x является решением\n";
@@ -121,9 +123,12 @@ public:
         } else if (result.type == SolverResult::LINEAR) {
             std::cout << "Линейное уравнение (a = 0): " << b << " * x + " << c << " = 0\n";
             std::cout << "x = " << result.x1 << "\n";
-        } else if (result.type == SolverResult::NO_REAL_ROOTS) {
+        } else if (result.type == SolverResult::COMPLEX_ROOTS) {
             std::cout << "Дискриминант D = " << result.discriminant << " < 0\n";
-            std::cout << "Вещественных корней нет\n";
+            std::cout << "Два комплексных корня:\n";
+            // x1 = re + im*i,  x2 = re - im*i
+            std::cout << "  x1 = " << result.x1 << " + " << result.imaginaryPart << "i\n";
+            std::cout << "  x2 = " << result.x2 << " - " << result.imaginaryPart << "i\n";
         } else if (result.type == SolverResult::ONE_ROOT) {
             std::cout << "Дискриминант D = " << result.discriminant << " = 0\n";
             std::cout << "Один корень: x = " << result.x1 << "\n";
